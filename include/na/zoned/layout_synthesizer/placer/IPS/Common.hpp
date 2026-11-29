@@ -5,6 +5,20 @@
 
 namespace na::zoned::ips::common {
 
+struct PruningContext {
+  std::size_t nRows;
+  std::size_t nCols;
+  std::size_t nQubits;
+};
+
+using PruningFn =
+    std::function<bool(std::size_t col, const PruningContext& ctx)>;
+
+[[nodiscard]] auto PruneCenter(std::size_t width = 2) -> PruningFn;
+
+[[nodiscard]] auto PrunePeriodic(std::size_t blockWidth = 5,
+                                 std::size_t corridorWidth = 3) -> PruningFn;
+
 /**
  * @brief Represents an atom shuttle movement in grid coordinates.
  */
@@ -25,11 +39,12 @@ struct Movement {
     -> std::pair<std::size_t, std::size_t>;
 
 /**
- * @brief Computes all storage zone sites and their proximity to entanglement zones.
+ * @brief Computes all storage zone sites and their proximity to entanglement
+ * zones.
  *
  * Iterates through storage SLMs and computes the mean Euclidean distance from
- * each trap site to all sites across all entanglement SLMs. Lower distance indicates
- * higher priority for initial placement.
+ * each trap site to all sites across all entanglement SLMs. Lower distance
+ * indicates higher priority for initial placement.
  *
  * @param architecture Target zoned neutral-atom hardware architecture.
  * @param reverseInitialPlacement If true, iterates rows in descending order
@@ -43,10 +58,11 @@ struct Movement {
 /**
  * @brief Computes interaction priority weights for logical qubits.
  *
- * Weights decay inversely with layer index: 1 / (layer + 1). Qubits that interact
- * earlier and more frequently accumulate higher priority weights.
+ * Weights decay inversely with layer index: 1 / (layer + 1). Qubits that
+ * interact earlier and more frequently accumulate higher priority weights.
  *
- * @param twoQubitGateLayers Circuit gate layers containing two-qubit interactions.
+ * @param twoQubitGateLayers Circuit gate layers containing two-qubit
+ * interactions.
  * @return Map from logical qubit index to total interaction weight.
  */
 [[nodiscard]] auto
@@ -56,7 +72,8 @@ getQubitWeightMap(const std::vector<TwoQubitGateLayer>& twoQubitGateLayers)
 /**
  * @brief Converts the qubit weight map into an iterable list of pairs.
  *
- * @param twoQubitGateLayers Circuit gate layers containing two-qubit interactions.
+ * @param twoQubitGateLayers Circuit gate layers containing two-qubit
+ * interactions.
  * @return List of (qubit, weight) pairs sorted by qubit index.
  */
 [[nodiscard]] auto
@@ -64,12 +81,14 @@ getQubitWeightList(const std::vector<TwoQubitGateLayer>& twoQubitGateLayers)
     -> std::vector<std::pair<qc::Qubit, double>>;
 
 /**
- * @brief Computes combined interaction weights for qubit pairs within a lookahead window.
+ * @brief Computes combined interaction weights for qubit pairs within a
+ * lookahead window.
  *
  * For each pair in the first @p lookaheadWindow layers, accumulates the mean
  * of their individual weights: (weight(q1) + weight(q2)) / 2.
  *
- * @param twoQubitGateLayers Circuit gate layers containing two-qubit interactions.
+ * @param twoQubitGateLayers Circuit gate layers containing two-qubit
+ * interactions.
  * @param lookaheadWindow Maximum number of gate layers to inspect.
  * @return List of ((qubit1, qubit2), pairWeight) entries.
  */
@@ -83,7 +102,8 @@ getQubitPairWeightList(const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
  *
  * Verifies whether candidate movement k_cand -> v_cand crosses or shares
  * endpoints with movement k -> v in a single dimension (row or column).
- * In zoned AOD shuttling, parallel movements in the same dimension cannot cross paths.
+ * In zoned AOD shuttling, parallel movements in the same dimension cannot cross
+ * paths.
  *
  * @param k_cand Start coordinate of the candidate movement.
  * @param v_cand Target coordinate of the candidate movement.
@@ -95,7 +115,8 @@ getQubitPairWeightList(const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
                                  std::size_t k, std::size_t v) -> bool;
 
 /**
- * @brief Counts shuttling trajectory conflicts between a candidate movement and an active group.
+ * @brief Counts shuttling trajectory conflicts between a candidate movement and
+ * an active group.
  *
  * Evaluates row and column movement conflicts across all parallel movements
  * in @p group to detect AOD hardware shuttle collisions.
@@ -133,25 +154,26 @@ getQubitPairWeightList(const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
  * @param nRows Number of rows in the storage zone.
  * @param nCols Number of columns in the storage zone.
  * @param zoneSlots Storage zone slots in row-major order.
- * @param op Callback invoked for each slot during pruning as `op(bool isPruned)`.
- * @param opInit Fallback callback invoked as `opInit()` when pruning is skipped.
+ * @param op Callback invoked for each slot during pruning as `op(bool
+ * isPruned)`.
+ * @param opInit Fallback callback invoked as `opInit()` when pruning is
+ * skipped.
  * @param predicate Callable returning true if a column index is pruned.
  * @return The maximum row height required to place all qubits.
  */
 auto pruneColumns(std::size_t nQubits, std::size_t nRows, std::size_t nCols,
                   const std::vector<std::pair<Site, double>>& zoneSlots,
-                  auto&& op, auto&& opInit, auto&& predicate)
-    -> std::size_t {
+                  auto&& op, auto&& opInit, auto&& predicate) -> std::size_t {
   std::size_t prunedCols = 0;
   for (std::size_t c = 0; c < nCols; ++c) {
-    if (predicate(c)) ++prunedCols;
+    if (predicate(c))
+      ++prunedCols;
   }
 
-  const std::size_t totalSlots  = zoneSlots.size();
+  const std::size_t totalSlots = zoneSlots.size();
   const std::size_t prunedSlots = prunedCols * nRows;
 
-  if (prunedCols > 0 && nCols > prunedCols &&
-      totalSlots >= prunedSlots &&
+  if (prunedCols > 0 && nCols > prunedCols && totalSlots >= prunedSlots &&
       totalSlots - prunedSlots >= nQubits) {
 
     std::size_t idx = 0;
@@ -162,7 +184,7 @@ auto pruneColumns(std::size_t nQubits, std::size_t nRows, std::size_t nCols,
       }
     }
 
-    return (nQubits - 1) / (nCols - 2) + 1;
+    return (nQubits - 1) / (nCols - prunedCols) + 1;
   }
   std::forward<decltype(opInit)>(opInit)();
 

@@ -232,7 +232,7 @@ auto HeuristicPlacer::makeInitialPlacementMulti(
 
   Placement initialPlacement;
   initialPlacement.reserve(nQubits);
-  
+
   std::unordered_map<qc::Qubit, Site> assignments;
   switch (ips) {
 
@@ -257,7 +257,7 @@ auto HeuristicPlacer::makeInitialPlacementMulti(
   case InitialPlacementStrategy::COBRA: {
     assignments = ips::cobra::getAssignments(
         nQubits, twoQubitGateLayers, architecture_, reverseInitialPlacement_,
-        config_.pruneCenter);
+        config_.pruningFunc);
     break;
   }
 

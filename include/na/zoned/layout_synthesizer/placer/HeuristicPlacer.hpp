@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "IPS/Common.hpp"
 #include "ir/Definitions.hpp"
 #include "na/zoned/Architecture.hpp"
 #include "na/zoned/Types.hpp"
@@ -132,7 +133,7 @@ public:
     InitialPlacementStrategy initialPlacementStrategy =
         InitialPlacementStrategy::Default;
 
-    bool pruneCenter = false;
+    std::optional<ips::common::PruningFn> pruningFunc = std::nullopt;
 
     /**
      * @brief The heuristic used in the A* search contains a term that resembles
@@ -203,7 +204,7 @@ public:
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(
         Config, useWindow, windowMinWidth, windowRatio, windowShare, method,
-        initialPlacementStrategy, pruneCenter, deepeningFactor, deepeningValue,
+        initialPlacementStrategy, deepeningFactor, deepeningValue,
         lookaheadFactor, reuseLevel, maxNodes, trials, queueCapacity);
   };
 

@@ -4,6 +4,19 @@
 #include <utility>
 
 namespace na::zoned::ips::common {
+auto PruneCenter(std::size_t width) -> PruningFn {
+  return [width](const std::size_t col, const PruningContext& ctx) {
+    const std::size_t start = (ctx.nCols > width) ? (ctx.nCols - width) / 2 : 0;
+    return col >= start && col < (start + width);
+  };
+}
+
+auto PrunePeriodic(std::size_t blockWidth, std::size_t corridorWidth) -> PruningFn {
+  return [blockWidth, corridorWidth](const std::size_t col, const PruningContext& /*ctx*/) {
+    return col % (blockWidth + corridorWidth) >= blockWidth;
+  };
+}
+
 auto getStorageZoneSizes(const Architecture& architecture)
     -> std::pair<std::size_t, std::size_t> {
 
@@ -121,7 +134,8 @@ auto getQubitPairWeightList(
 
     for (const auto& pair : layer) {
 
-      if (!(assignedQubits.contains(pair[0]) || assignedQubits.contains(pair[1]))) {
+      if (!(assignedQubits.contains(pair[0]) ||
+            assignedQubits.contains(pair[1]))) {
         result[pair] += (qubitMap[pair[0]] + qubitMap[pair[1]]) / 2;
         assignedQubits.insert(pair[0]);
         assignedQubits.insert(pair[1]);

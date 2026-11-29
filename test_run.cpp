@@ -32,6 +32,7 @@ int main() {
   const auto architecture = Architecture::fromJSONString(architectureJson);
   HeuristicPlacer::Config config;
   config.initialPlacementStrategy = HeuristicPlacer::Config::InitialPlacementStrategy::COBRA;
+  config.pruningFunc = ips::common::PrunePeriodic();
 
   HeuristicPlacer placer(architecture, config);
 

@@ -14,6 +14,7 @@
 #include "na/zoned/code_generator/CodeGenerator.hpp"
 #include "na/zoned/layout_synthesizer/PlaceAndRouteSynthesizer.hpp"
 #include "na/zoned/layout_synthesizer/placer/HeuristicPlacer.hpp"
+#include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
 #include "na/zoned/layout_synthesizer/placer/VertexMatchingPlacer.hpp"
 #include "na/zoned/layout_synthesizer/router/IndependentSetRouter.hpp"
 
@@ -21,6 +22,8 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>      // NOLINT(misc-include-cleaner)
 #include <nanobind/stl/string_view.h> // NOLINT(misc-include-cleaner)
+#include <nanobind/stl/function.h>
+#include <nanobind/stl/optional.h>
 // The header <nlohmann/json.hpp> is used, but clang-tidy confuses it with the
 // wrong forward header <nlohmann/json_fwd.hpp>
 // NOLINTNEXTLINE(misc-include-cleaner)
@@ -32,7 +35,7 @@ namespace nb = nanobind;
 using namespace nb::literals;
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
-void registerZoned(const nb::module_& m) {
+void registerZoned(nb::module_& m) {
   nb::module_::import_("mqt.core.ir");
 
   nb::class_<na::zoned::Architecture> architecture(
@@ -89,12 +92,32 @@ Returns:
   //===--------------------------------------------------------------------===//
   nb::enum_<na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy>(
       m, "InitialPlacementStrategy")
-      .value("Default", na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::Default)
-      .value("ZAP", na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::ZAP)
-      .value("ASP", na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::ASP)
-      .value("VIPER", na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::VIPER)
-      .value("COBRA", na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::COBRA)
+      .value(
+          "Default",
+          na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::Default)
+      .value("ZAP",
+             na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::ZAP)
+      .value("ASP",
+             na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::ASP)
+      .value(
+          "VIPER",
+          na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::VIPER)
+      .value(
+          "COBRA",
+          na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy::COBRA)
       .export_values();
+
+  //===--------------------------------------------------------------------===//
+  // Pruning Strategies
+  //===--------------------------------------------------------------------===//
+  nb::class_<na::zoned::ips::common::PruningContext>(m, "PruningContext")
+    .def_ro("n_rows", &na::zoned::ips::common::PruningContext::nRows)
+    .def_ro("n_cols", &na::zoned::ips::common::PruningContext::nCols)
+    .def_ro("n_qubits", &na::zoned::ips::common::PruningContext::nQubits);
+
+  m.def("prune_center", &na::zoned::ips::common::PruneCenter, "width"_a = 2);
+  m.def("prune_periodic", &na::zoned::ips::common::PrunePeriodic,
+        "block_width"_a = 5, "corridor_width"_a = 3);
   //===--------------------------------------------------------------------===//
   // Placement Method Enum
   //===--------------------------------------------------------------------===//
@@ -251,8 +274,9 @@ Returns:
            const size_t windowMinWidth, const double windowRatio,
            const double windowShare,
            const na::zoned::HeuristicPlacer::Config::Method placementMethod,
-           const na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy initialPlacementStrategy,
-           const bool pruneCenter,
+           const na::zoned::HeuristicPlacer::Config::InitialPlacementStrategy
+               initialPlacementStrategy,
+           const std::optional<na::zoned::ips::common::PruningFn> pruningFunc,
            const float deepeningFactor, const float deepeningValue,
            const float lookaheadFactor, const float reuseLevel,
            const size_t maxNodes, const size_t trials,
@@ -269,7 +293,7 @@ Returns:
               .windowShare = windowShare,
               .method = placementMethod,
               .initialPlacementStrategy = initialPlacementStrategy,
-              .pruneCenter = pruneCenter,
+              .pruningFunc = pruningFunc,
               .deepeningFactor = deepeningFactor,
               .deepeningValue = deepeningValue,
               .lookaheadFactor = lookaheadFactor,
@@ -301,9 +325,9 @@ Returns:
         "placement_method"_a =
             defaultConfig.layoutSynthesizerConfig.placerConfig.method,
         "initial_placement_strategy"_a =
-            defaultConfig.layoutSynthesizerConfig.placerConfig.initialPlacementStrategy,
-        "prune_center"_a =
-            defaultConfig.layoutSynthesizerConfig.placerConfig.pruneCenter,
+            defaultConfig.layoutSynthesizerConfig.placerConfig
+                .initialPlacementStrategy,
+        "pruning"_a = nb::none(),
         "deepening_factor"_a =
             defaultConfig.layoutSynthesizerConfig.placerConfig.deepeningFactor,
         "deepening_value"_a =
@@ -334,6 +358,8 @@ Args:
     window_ratio: The ratio between the height and the width of the window
     window_share: The share of free sites in the window in relation to the number of atoms to be moved in this step
     placement_method: The placement method that should be used for the heuristic placer
+    initial_placement_strategy: The initial placement strategy used to create the initial mapping
+    pruning: Callable returning true if a column should be pruned
     deepening_factor: Controls the impact of the term in the heuristic of the A* search that resembles the standard deviation of the differences between the current and target sites of the atoms to be moved in every orientation
     deepening_value: Is added to the sum of standard deviations before it is multiplied with the number of unplaced nodes and :attr:`deepening_factor`
     lookahead_factor: Controls the lookahead's influence that considers the distance of atoms to their interaction partner in the next layer

@@ -1,7 +1,8 @@
 
 #pragma once
+#include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
+
 #include "ir/Definitions.hpp"
-#include "na/zoned/Types.hpp"
 
 #include <cstddef>
 #include <span>
@@ -79,9 +80,10 @@ public:
  * @return Mapping from logical qubits to physical sites (SLM traps).
  */
 [[nodiscard]] auto
-getAssignments(std::size_t nQubits,
-               const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
-               const Architecture& architecture, bool reverseInitialPlacement,
-               bool pruneCenter = false) -> std::unordered_map<qc::Qubit, Site>;
+getAssignments(const std::size_t nQubits,
+                    const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
+                    const Architecture& architecture,
+                    const bool reverseInitialPlacement,
+                    const std::optional<common::PruningFn> pruningFunc)-> std::unordered_map<qc::Qubit, Site>;
 
 } // namespace na::zoned::ips::cobra

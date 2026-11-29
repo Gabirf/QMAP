@@ -1,8 +1,5 @@
 
 #include "na/zoned/layout_synthesizer/placer/IPS/Cobra.hpp"
-
-#include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
-
 #include <format>
 namespace na::zoned::ips::cobra {
 
@@ -263,23 +260,19 @@ auto addFirstBestSlots(std::size_t nextSlotIdx,
                        std::size_t nCols, const auto& predicate) {
 
   std::vector<std::pair<std::size_t, std::size_t>> blocks;
-  bool inPurge = false;
-  std::pair<std::size_t, std::size_t> pair = std::pair(0, 0);
-  for (std::size_t i = 0; i < nCols; i++) {
-    if (predicate(i)) {
-      if (!inPurge) {
-        pair.second = i - 1;
-        inPurge = true;
-      }
-    } else if (inPurge) {
-      blocks.emplace_back(pair);
-      pair.first = i;
-      inPurge = false;
+  std::size_t c = 0;
+
+  while (c < nCols) {
+    while (c < nCols && predicate(c)) {
+      ++c;
     }
-  }
-  if (!inPurge) {
-    pair.second = nCols - 1;
-    blocks.emplace_back(pair);
+    if (c >= nCols)
+      break;
+    const std::size_t start = c;
+    while (c < nCols && !predicate(c)) {
+      ++c;
+    }
+    blocks.emplace_back(start, c - 1);
   }
 
   for (const auto& block : blocks) {
@@ -295,7 +288,8 @@ auto addFirstBestSlots(std::size_t nextSlotIdx,
 auto getAssignments(const std::size_t nQubits,
                     const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
                     const Architecture& architecture,
-                    const bool reverseInitialPlacement, const bool pruneCenter)
+                    const bool reverseInitialPlacement,
+                    const std::optional<common::PruningFn> pruningFunc)
     -> std::unordered_map<qc::Qubit, Site> {
   std::set<ZoneSlot> searchZoneSet;
   std::vector<std::pair<Site, qc::Qubit>> assignments;
@@ -312,24 +306,47 @@ auto getAssignments(const std::size_t nQubits,
     throw std::invalid_argument("Too many qubits for this architecture.");
   }
   const auto [nRows, nCols] = common::getStorageZoneSizes(architecture);
-  const auto predicateCenter = [&](std::size_t idx) {
-    const std::size_t midLeft = (nCols - 1) / 2;
-    const std::size_t midRight = midLeft + 1;
-    return idx == midLeft || idx == midRight;
-  };
 
   std::size_t maxHeight;
-  if (pruneCenter) {
+
+  std::function<bool(std::size_t)> predicate;
+  if (pruningFunc) {
+    predicate = [&](std::size_t col) {
+      return (*pruningFunc)(col, common::PruningContext(nRows, nCols, nQubits));
+    };
+
     visitedSlots.reserve(zoneSlots.size());
     maxHeight = common::pruneColumns(
         nQubits, nRows, nCols, zoneSlots,
-        [&](const auto /*site*/, const bool isPruned) { visitedSlots.emplace_back(isPruned); },
+        [&](const auto /*site*/, const bool isPruned) {
+          visitedSlots.emplace_back(isPruned);
+        },
         [&]() { visitedSlots.resize(zoneSlots.size(), false); },
-        predicateCenter);
+        predicate);
   } else {
     visitedSlots.resize(zoneSlots.size(), false);
     maxHeight = (nQubits - 1) / nCols + 1;
   }
+
+  /*const std::size_t numRows = 1; // Number of front rows to block
+
+  // If reverse, front rows are [nRows - numRows, nRows).
+  // If normal,  front rows are [0, numRows).
+  const std::size_t startRow = reverseInitialPlacement
+                                   ? (nRows > numRows ? nRows - numRows : 0)
+                                   : 0;
+  const std::size_t endRow = reverseInitialPlacement
+                                 ? nRows
+                                 : std::min(numRows, nRows);
+
+  for (std::size_t r = startRow; r < endRow; ++r) {
+    for (std::size_t c = 0; c < nCols; ++c) {
+      visitedSlots[r * nCols + c] = true;
+    }
+  }
+
+  // Extend maxHeight by the number of blocked rows so qubits have room to be placed
+  maxHeight = std::min(maxHeight + numRows, nRows);*/
 
   const auto qubitWeightList = common::getQubitWeightList(twoQubitGateLayers);
   auto qubitPairWeightList = common::getQubitPairWeightList(
@@ -344,6 +361,8 @@ auto getAssignments(const std::size_t nQubits,
     slots.emplace_back(site, 0, score);
   }
 
+
+
   // const auto& bestSlot = getBestSlot(zoneSlots, visitedSlots);
   // firstAssignment(architecture, qubitWeightList, slots, bestSlot, assigned);
 
@@ -352,14 +371,14 @@ auto getAssignments(const std::size_t nQubits,
   std::size_t nextSlotIdx = 0;
   std::size_t i = 0;
 
-  if (pruneCenter && maxHeight != ((nQubits - 1) / nCols + 1)) {
+  if (pruningFunc && maxHeight != ((nQubits - 1) / nCols + 1)) {
     nextSlotIdx = addFirstBestSlots(
         nextSlotIdx, zoneSlots, searchZoneSet, visitedSlots, maxHeight,
-        reverseInitialPlacement, nRows, nCols, predicateCenter);
+        reverseInitialPlacement, nRows, nCols, predicate);
   } else {
-    nextSlotIdx = addBestSlot(nextSlotIdx, zoneSlots, searchZoneSet,
-                              visitedSlots, maxHeight, reverseInitialPlacement,
-                              nRows, 0, nCols - 1);
+    nextSlotIdx =
+        addBestSlot(nextSlotIdx, zoneSlots, searchZoneSet, visitedSlots,
+                    maxHeight, reverseInitialPlacement, nRows, 0, nCols - 1);
   }
 
   while (i < nQubits) {
