@@ -1,6 +1,10 @@
 #include "na/zoned/Architecture.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Asp.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
+
+#include <cmath>
+#include <algorithm>
+
 namespace na::zoned::ips::zap {
 
 namespace {
@@ -59,7 +63,8 @@ auto assignQubits(
     auto minScoreMove = Movement();
 
     for (const auto& site : zoneSlots | std::views::keys) {
-      constexpr double lamda = 10.0;
+      constexpr double lamda = 1000;
+
 
       if (!zoneSlotsMap.contains(site)) {
         continue;
@@ -168,25 +173,45 @@ auto getAssignments(const std::size_t nQubits,
     throw std::invalid_argument("Too many qubits for this architecture.\n");
   }
 
-  std::unordered_map<qc::Qubit, Site> assignments;
+  auto [nRowsTotal, nColsTotal] = common::getStorageZoneSizes(architecture);
+  auto sqrtN = static_cast<std::size_t>(std::sqrt(nQubits));
+  std::size_t stgNCol = std::min(sqrtN + 4, nColsTotal);
+  std::size_t stgNRow = std::min(sqrtN + 2, nRowsTotal);
+  while (stgNCol * stgNRow < nQubits) {
+    if (stgNCol < nColsTotal) ++stgNCol;
+    if (stgNRow < nRowsTotal) ++stgNRow;
+  }
 
-  std::ranges::sort(zoneSlots, [](const auto& a, const auto& b) {
+  std::vector<std::pair<Site, double>> filteredSlots;
+  filteredSlots.reserve(stgNCol * stgNRow);
+  for (const auto& slot : zoneSlots) {
+    auto row = std::get<1>(slot.first);
+    auto col = std::get<2>(slot.first);
+    bool validRow = reverseInitialPlacement
+                        ? (row >= (nRowsTotal >= stgNRow ? nRowsTotal - stgNRow : 0))
+                        : (row < stgNRow);
+    if (col < stgNCol && validRow) {
+      filteredSlots.push_back(slot);
+    }
+  }
+
+  if (filteredSlots.size() < nQubits) {
+    filteredSlots = zoneSlots;
+  }
+
+  std::ranges::sort(filteredSlots, [](const auto& a, const auto& b) {
     return a.second < b.second;
   });
-  if (zoneSlots.size() > nQubits) {
-    zoneSlots.erase(zoneSlots.begin() + static_cast<std::ptrdiff_t>(nQubits),
-                    zoneSlots.end());
-  }
+
   std::vector<std::pair<qc::Qubit, double>> qubitWeightList =
       common::getQubitWeightList(twoQubitGateLayers);
-  constexpr std::size_t lookaheadWindow =
-      2; // Can be changed but defined as 2 in ZAP
+  constexpr std::size_t lookaheadWindow = 3;
   std::unordered_map<qc::Qubit, std::size_t> firstStages =
       getFirstStages(nQubits, lookaheadWindow, twoQubitGateLayers);
   std::ranges::sort(qubitWeightList, [](const auto& a, const auto& b) {
     return a.second > b.second;
   });
 
-  return assignQubits(architecture, zoneSlots, qubitWeightList, firstStages, nQubits);
+  return assignQubits(architecture, filteredSlots, qubitWeightList, firstStages, nQubits);
 }
 } // namespace na::zoned::ips::zap
