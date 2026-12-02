@@ -1,7 +1,6 @@
 #include "na/zoned/layout_synthesizer/placer/IPS/Asp.hpp"
 
 #include "na/zoned/Architecture.hpp"
-#include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
 
 namespace na::zoned::ips::asp {
 
@@ -14,7 +13,8 @@ namespace {
  * where each two-qubit pair appears.
  *
  * @param lookaheadWindow Maximum number of gate layers to inspect.
- * @param twoQubitGateLayers Circuit gate layers containing two-qubit interactions.
+ * @param twoQubitGateLayers Circuit gate layers containing two-qubit
+ * interactions.
  * @return Map from qubit pair to its earliest interaction layer index.
  */
 /* auto getFirstStagesPair(
@@ -44,14 +44,16 @@ namespace {
 /**
  * @brief Maps interacting qubit pairs to adjacent physical storage traps.
  *
- * Assigns each interacting pair in @p qubitWeightPairList to consecutive physical
- * sites in @p zoneSlots. Any remaining qubits not participating in first-layer pairs
- * are sequentially assigned to the next available storage traps in descending order
- * of individual weight.
+ * Assigns each interacting pair in @p qubitWeightPairList to consecutive
+ * physical sites in @p zoneSlots. Any remaining qubits not participating in
+ * first-layer pairs are sequentially assigned to the next available storage
+ * traps in descending order of individual weight.
  *
  *
- * @param zoneSlots Physical storage sites ordered by proximity to the entanglement zone.
- * @param qubitWeightPairList Ranked list of interacting qubit pairs and their weights.
+ * @param zoneSlots Physical storage sites ordered by proximity to the
+ * entanglement zone.
+ * @param qubitWeightPairList Ranked list of interacting qubit pairs and their
+ * weights.
  * @param qubitWeightList Ranked list of individual qubits and their weights.
  * @return Mapping from logical qubits to physical storage sites.
  */
@@ -82,22 +84,27 @@ auto assignQubitPairs(
 } // namespace
 
 /**
- * @brief Computes initial placement for zoned neutral-atom architectures using ASP.
+ * @brief Computes initial placement for zoned neutral-atom architectures using
+ * ASP.
  *
- * Places qubits interacting in the earliest gate layer into adjacent storage traps
- * closest to the entanglement zone, minimizing shuttling overhead for initial gates.
+ * Places qubits interacting in the earliest gate layer into adjacent storage
+ * traps closest to the entanglement zone, minimizing shuttling overhead for
+ * initial gates.
  *
  * @param nQubits Number of logical qubits in the circuit.
- * @param twoQubitGateLayers Circuit gate layers representing two-qubit interactions.
+ * @param twoQubitGateLayers Circuit gate layers representing two-qubit
+ * interactions.
  * @param architecture Target zoned neutral-atom hardware architecture.
  * @param reverseInitialPlacement If true, seeds placement starting from the row
- *                                closest to the entanglement zone in reverse orientation.
+ *                                closest to the entanglement zone in reverse
+ * orientation.
  * @return Mapping from logical qubits to physical storage sites.
  */
 auto getAssignments(const std::size_t nQubits,
                     const std::vector<TwoQubitGateLayer>& twoQubitGateLayers,
                     const Architecture& architecture,
-                    const bool reverseInitialPlacement)
+                    const bool reverseInitialPlacement,
+                    const std::optional<common::PruningFn> pruningFunc)
     -> std::unordered_map<qc::Qubit, Site> {
 
   std::vector<std::pair<Site, double>> zoneSlots =
@@ -106,6 +113,30 @@ auto getAssignments(const std::size_t nQubits,
   std::printf("Slots: %zu, Qubits: %zu\n", zoneSlots.size(), nQubits);
   if (zoneSlots.size() < nQubits) {
     throw std::invalid_argument("Too many qubits for this architecture.\n");
+  }
+
+  const auto [nRows, nCols] = common::getStorageZoneSizes(architecture);
+
+  if (pruningFunc) {
+    const auto predicate = [&](std::size_t col) {
+      return (*pruningFunc)(col, common::PruningContext(nRows, nCols, nQubits));
+    };
+
+    std::vector<std::pair<Site, double>> unprunedSlots;
+    unprunedSlots.reserve(zoneSlots.size());
+
+    common::pruneColumns(
+        nQubits, nRows, nCols, zoneSlots,
+        [&](const auto& slot, const bool isPruned) {
+          if (!isPruned) {
+            unprunedSlots.push_back(slot);
+          }
+        },
+        []() {}, predicate);
+
+    if (!unprunedSlots.empty()) {
+      zoneSlots = std::move(unprunedSlots);
+    }
   }
 
   zoneSlots.erase(zoneSlots.begin() + static_cast<std::ptrdiff_t>(nQubits),

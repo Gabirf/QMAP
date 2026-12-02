@@ -12,11 +12,11 @@
 
 #include "ir/Definitions.hpp"
 #include "na/zoned/Architecture.hpp"
-#include "na/zoned/layout_synthesizer/placer/IPS/Zap.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Asp.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Cobra.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Common.hpp"
 #include "na/zoned/layout_synthesizer/placer/IPS/Viper.hpp"
+#include "na/zoned/layout_synthesizer/placer/IPS/Zap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -243,8 +243,9 @@ auto HeuristicPlacer::makeInitialPlacementMulti(
   }
 
   case InitialPlacementStrategy::ASP: {
-    assignments = ips::asp::getAssignments(
-        nQubits, twoQubitGateLayers, architecture_, reverseInitialPlacement_);
+    assignments =
+        ips::asp::getAssignments(nQubits, twoQubitGateLayers, architecture_,
+                                 reverseInitialPlacement_, config_.pruningFunc);
     break;
   }
 

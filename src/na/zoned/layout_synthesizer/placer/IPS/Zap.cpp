@@ -63,8 +63,7 @@ auto assignQubits(
     auto minScoreMove = Movement();
 
     for (const auto& site : zoneSlots | std::views::keys) {
-      constexpr double lamda = 1000;
-
+      constexpr double lamda = 1000;  
 
       if (!zoneSlotsMap.contains(site)) {
         continue;
